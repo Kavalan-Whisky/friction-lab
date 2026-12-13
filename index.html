@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>摩擦力實驗室｜斜面、靜摩擦與動摩擦</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#141a12;color:#eef4ea}
+header,main,footer{max-width:980px;margin:0 auto;padding:12px 14px}
+h1{font-size:1.45rem;margin:.2em 0}
+.sub{color:#bccdb2;font-size:.92rem;line-height:1.55}
+.panel{background:#1d2819;border:1px solid #3a5230;border-radius:14px;padding:12px;margin:12px 0}
+canvas{width:100%;height:auto;display:block;background:#10160e;border-radius:12px;touch-action:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+button{background:#3f7a2e;color:#fff;border:1px solid #55a03e;border-radius:10px;padding:10px 14px;font-size:1rem;cursor:pointer;min-height:44px}
+button[aria-pressed="true"]{background:#f59e0b;color:#1c1c1c;border-color:#f59e0b}
+button.secondary{background:#2c4023}
+button:disabled{opacity:.45;cursor:not-allowed}
+label{font-size:.92rem;color:#d3e4c8;min-width:8.5em}
+input[type=range]{flex:1;min-width:120px;accent-color:#f59e0b;height:32px}
+input[type=range]:disabled{opacity:.4}
+select{background:#10160e;color:#eef4ea;border:1px solid #3a5230;border-radius:8px;padding:8px;font-size:1rem;min-height:44px}
+.val{font-variant-numeric:tabular-nums;color:#ffd968;min-width:6.5em;text-align:right}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.stat{background:#141f10;border-radius:10px;padding:8px;text-align:center}
+.stat b{display:block;font-size:1.15rem;color:#ffd968;font-variant-numeric:tabular-nums}
+.stat span{font-size:.8rem;color:#a9c29a}
+#status{font-size:1.02rem;min-height:1.5em;color:#ffe9a8}
+small,.note{color:#bccdb2;line-height:1.6;font-size:.9rem}
+footer{color:#97ad8b;font-size:.85rem;line-height:1.6;border-top:1px solid #3a5230}
+h2{font-size:1.1rem;margin:.3em 0}
+.legend span{margin-right:12px;font-size:.88rem}
+</style>
+</head>
+<body>
+<header>
+<h1>🧱 摩擦力實驗室</h1>
+<p class="sub">物塊在斜面（或平面）上的靜摩擦與動摩擦：臨界角 θ<sub>c</sub> = arctan(μ<sub>s</sub>)、滑動加速度 a = g(sinθ − μ<sub>k</sub>cosθ)（無外加力時）、完整受力圖，以及用「滑動角」反推摩擦係數的測量工具。</p>
+</header>
+<main>
+<section class="panel">
+<div class="row" role="group" aria-label="模式">
+<button id="m-incline" aria-pressed="true">斜面模式</button>
+<button id="m-flat" aria-pressed="false">平面推動模式</button>
+<button id="btn-reset" class="secondary">重置物塊</button>
+<button id="btn-pause" class="secondary" aria-pressed="false">⏸ 暫停</button>
+</div>
+<canvas id="view" width="880" height="460" aria-label="斜面物塊與受力圖"></canvas>
+<p class="legend">
+<span style="color:#f87171">→ 重力 mg</span>
+<span style="color:#fb923c">→ 重力分量</span>
+<span style="color:#38bdf8">→ 正向力 N</span>
+<span style="color:#4ade80">→ 摩擦力 f</span>
+<span style="color:#e879f9">→ 外加力 F</span>
+</p>
+<p id="status" role="status"></p>
+<div class="stats">
+<div class="stat"><b id="st-state">–</b><span>狀態</span></div>
+<div class="stat"><b id="st-normal">–</b><span>正向力 N (N)</span></div>
+<div class="stat"><b id="st-drive">–</b><span>沿面驅動力 (N)</span></div>
+<div class="stat"><b id="st-friction">–</b><span>摩擦力 f (N)</span></div>
+<div class="stat"><b id="st-fmax">–</b><span>最大靜摩擦 μsN (N)</span></div>
+<div class="stat"><b id="st-accel">–</b><span>加速度 a (m/s²)</span></div>
+<div class="stat"><b id="st-vel">–</b><span>速度 v (m/s)</span></div>
+<div class="stat"><b id="st-pos">–</b><span>位移 s (m)</span></div>
+<div class="stat"><b id="st-crit">–</b><span>臨界角 arctan μs (°)</span></div>
+<div class="stat"><b id="st-time">–</b><span>時間 t (s)</span></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>參數</h2>
+<div class="row"><label for="in-angle">斜面角 θ</label><input id="in-angle" type="range" min="0" max="60" step="0.5" value="20"><span class="val" id="v-angle"></span></div>
+<div class="row"><label for="in-mass">物塊質量 m</label><input id="in-mass" type="range" min="0.5" max="20" step="0.5" value="5"><span class="val" id="v-mass"></span></div>
+<div class="row"><label for="in-surface">接觸面組合</label>
+<select id="in-surface">
+<option value="custom">自訂 μ</option>
+<option value="wood" selected>木–木</option>
+<option value="steel">鋼–鋼（乾燥）</option>
+<option value="ice">冰–鋼</option>
+<option value="rubber">橡膠–瀝青</option>
+<option value="glass">玻璃–玻璃</option>
+<option value="teflon">鐵氟龍–鋼</option>
+<option value="sandpaper">砂紙–木</option>
+<option value="waxed">蠟面木–蠟面木</option>
+</select>
+<span class="note" id="surface-note"></span></div>
+<div class="row"><label for="in-mus">靜摩擦係數 μs</label><input id="in-mus" type="range" min="0" max="1.5" step="0.01" value="0.5"><span class="val" id="v-mus"></span></div>
+<div class="row"><label for="in-muk">動摩擦係數 μk</label><input id="in-muk" type="range" min="0" max="1.5" step="0.01" value="0.3"><span class="val" id="v-muk"></span></div>
+<div class="row"><label for="in-force">外加力 F（沿面）</label><input id="in-force" type="range" min="-300" max="300" step="1" value="0"><span class="val" id="v-force"></span></div>
+<div class="row">
+<button id="btn-force-zero" class="secondary">F 歸零</button>
+<label for="in-speed" style="min-width:auto">速度</label>
+<select id="in-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+<label style="min-width:auto"><input type="checkbox" id="in-components" checked> 顯示重力分量</label>
+</div>
+<p class="note">外加力 F 的正負號：<b>正值 = 沿斜面向上</b>（平面模式中即向左）、負值 = 沿斜面向下（平面模式中即向右推）。F 平行於接觸面施加，因此不改變正向力 N（簡化：真實推力若有垂直分量會改變 N）。μ 值為教科書常見的約略值，實際摩擦係數隨表面狀況、溫度、污染而大幅變化；一般 μk &lt; μs，本頁允許你故意設定 μk &gt; μs 觀察模型行為，但那不符合多數真實表面。</p>
+</section>
+
+<section class="panel">
+<h2>測量工具：用滑動角測 μs</h2>
+<p class="note">經典實驗：不施外加力，緩慢抬高斜面，物塊開始滑動的角度 θ<sub>滑</sub> 滿足 μ<sub>s</sub> = tan(θ<sub>滑</sub>)。下方按鈕模擬這個過程（含 σ=0.5° 的量角器讀數誤差），並可實際把斜面角動畫抬高到滑動點讓你看物塊滑下。</p>
+<div class="row">
+<button id="btn-slip">模擬滑動角測量</button>
+<button id="btn-ramp" class="secondary">動畫：緩慢抬高斜面至滑動</button>
+</div>
+<p id="slip-out" class="note" role="status"></p>
+</section>
+
+<section class="panel">
+<h2>圖表</h2>
+<div class="grid2">
+<div><p class="note">速度–時間 v(t) 與位移–時間 s(t)</p><canvas id="chart-motion" width="430" height="240"></canvas></div>
+<div><p class="note">摩擦力 f 對外加力 F（靜止平衡分析：先沿 f = −驅動力 上升，超過 μsN 後滑動、f 掉到 μkN 平台）</p><canvas id="chart-friction" width="430" height="240"></canvas></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>模型說明與簡化</h2>
+<p class="note">座標 s 沿斜面向下為正。驅動力（沿面、向下為正）= mg·sinθ − F；正向力 N = mg·cosθ。靜止時靜摩擦 f = −驅動力，大小不超過 μsN；超過則開始滑動。滑動時動摩擦大小 μkN、方向與速度相反，加速度 a =（驅動力 + f）/m；速度歸零且驅動力不超過 μsN 時重新黏住（stick）。這是庫侖摩擦模型：簡化之處包括 μ 與速度、接觸面積、壓力無關（真實摩擦在低速有 Stribeck 效應、高速會生熱改變 μ）、物塊視為質點不翻倒不旋轉、外加力平行接觸面、斜面為剛性平面、未計空氣阻力。物塊滑到斜面兩端會被擋住（s 範圍 −2.5 ~ 3.5 m）。</p>
+</section>
+</main>
+<footer>
+<p>免責聲明：本頁為教育用途的物理模擬，摩擦係數為約略參考值，模型經簡化與理想化，不能取代真實量測或工程設計依據。內容僅供學習參考。</p>
+</footer>
+<script>
+"use strict";
+(function(){
+var DEG=Math.PI/180;
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+function el(id){return document.getElementById(id);}
+
+var rngState=987654321;
+function setSeed(s){rngState=(s>>>0)||1;}
+function rand(){rngState|=0;rngState=(rngState+0x6D2B79F5)|0;var t=Math.imul(rngState^(rngState>>>15),1|rngState);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;}
+function gauss(){var u=0,v=0;while(u===0)u=rand();while(v===0)v=rand();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+
+var SURFACES={
+  wood:{name:"木–木",mus:0.5,muk:0.3},
+  steel:{name:"鋼–鋼（乾燥）",mus:0.74,muk:0.57},
+  ice:{name:"冰–鋼",mus:0.03,muk:0.02},
+  rubber:{name:"橡膠–瀝青",mus:0.9,muk:0.7},
+  glass:{name:"玻璃–玻璃",mus:0.94,muk:0.4},
+  teflon:{name:"鐵氟龍–鋼",mus:0.04,muk:0.04},
+  sandpaper:{name:"砂紙–木",mus:0.9,muk:0.7},
+  waxed:{name:"蠟面木–蠟面木",mus:0.14,muk:0.1}
+};
+var S_MIN=-2.5,S_MAX=3.5;
+var params={angleDeg:20,m:5,mus:0.5,muk:0.3,force:0,g:9.81,mode:"incline",surface:"wood"};
+var state={s:0,v:0,t:0,running:true,stuck:true,atEnd:false};
+var history=[];   /* {t,s,v} */
+var ramping=false;
+var PROTRACTOR_SIGMA=0.5; /* degrees */
+
+function thetaRad(){return (params.mode==="flat"?0:params.angleDeg)*DEG;}
+/* forces with sign convention: along-slope, down-slope positive.
+   params.force positive = up-slope, hence drive = mg sinθ − F. */
+function forces(){
+  var th=thetaRad(),mg=params.m*params.g;
+  var normal=mg*Math.cos(th);
+  var drive=mg*Math.sin(th)-params.force;
+  var fMax=params.mus*normal;
+  var friction,accel,stuck;
+  if(state.v===0){
+    if(Math.abs(drive)<=fMax){friction=-drive;accel=0;stuck=true;}
+    else{friction=-Math.sign(drive)*params.muk*normal;
+      accel=(drive+friction)/params.m;stuck=false;}
+  }else{
+    friction=-Math.sign(state.v)*params.muk*normal;
+    accel=(drive+friction)/params.m;stuck=false;
+  }
+  return {mg:mg,normal:normal,drive:drive,fMax:fMax,friction:friction,
+    accel:accel,stuck:stuck,
+    gravParallel:mg*Math.sin(th),gravPerp:mg*Math.cos(th)};
+}
+function criticalAngleDeg(mus){return Math.atan(mus==null?params.mus:mus)/DEG;}
+/* analytic sliding acceleration with no applied force, moving down-slope */
+function slideAccel(angleDeg,muk,g){
+  var th=angleDeg*DEG;
+  return (g==null?params.g:g)*(Math.sin(th)-(muk==null?params.muk:muk)*Math.cos(th));
+}
+/* friction (signed, down-slope +) as a function of applied force F (up-slope +),
+   assuming the block starts at rest: static branch then kinetic plateau */
+function frictionVsApplied(F){
+  var th=thetaRad(),mg=params.m*params.g,normal=mg*Math.cos(th);
+  var drive=mg*Math.sin(th)-F;
+  if(Math.abs(drive)<=params.mus*normal)return -drive;
+  return -Math.sign(drive)*params.muk*normal;
+}
+function step(dt){
+  if(!(dt>0))return;
+  var n=Math.max(1,Math.ceil(dt/0.001)),h=dt/n;
+  for(var i=0;i<n;i++){
+    var f=forces();
+    state.stuck=f.stuck;
+    if(f.stuck){state.v=0;}
+    else{
+      var vOld=state.v;
+      state.v+=f.accel*h;
+      /* velocity crossed zero: stick if static friction can hold */
+      if(vOld!==0&&Math.sign(state.v)!==Math.sign(vOld)&&Math.abs(f.drive)<=f.fMax){
+        state.v=0;state.stuck=true;
+      }else if(vOld!==0&&Math.sign(state.v)!==Math.sign(vOld)){
+        state.v=0; /* will break free in drive direction next substep */
+      }
+      state.s+=state.v*h;
+      if(state.s<S_MIN){state.s=S_MIN;if(state.v<0)state.v=0;state.atEnd=true;}
+      else if(state.s>S_MAX){state.s=S_MAX;if(state.v>0)state.v=0;state.atEnd=true;}
+      else state.atEnd=false;
+    }
+    state.t+=h;
+  }
+  history.push({t:state.t,s:state.s,v:state.v});
+  if(history.length>4000)history.splice(0,history.length-4000);
+}
+function reset(){
+  state.s=0;state.v=0;state.t=0;state.atEnd=false;history=[];
+  state.stuck=forces().stuck;
+  history.push({t:0,s:0,v:0});
+  draw();updateReadouts();
+}
+/* find slip angle numerically for given applied force (default 0):
+   smallest θ where |mg sinθ − F| > μs·mg cosθ */
+function findSlipAngle(F){
+  F=(F==null?0:F);
+  var mg=params.m*params.g;
+  for(var d=0;d<=89.99;d+=0.01){
+    var th=d*DEG;
+    if(Math.abs(mg*Math.sin(th)-F)>params.mus*mg*Math.cos(th))return d;
+  }
+  return null;
+}
+function measureMuFromSlipAngle(sigmaDeg){
+  sigmaDeg=(sigmaDeg==null?PROTRACTOR_SIGMA:sigmaDeg);
+  var trueAngle=findSlipAngle(0);
+  if(trueAngle==null)return null;
+  var measured=Math.max(0,trueAngle+gauss()*sigmaDeg);
+  return {trueAngle:trueAngle,measuredAngle:measured,
+    muTrue:params.mus,muEst:Math.tan(measured*DEG),sigma:sigmaDeg};
+}
+function setSurface(key){
+  if(SURFACES[key]){
+    params.surface=key;params.mus=SURFACES[key].mus;params.muk=SURFACES[key].muk;
+  }else params.surface="custom";
+  syncInputs();draw();updateReadouts();
+}
+function setMode(mode){
+  params.mode=(mode==="flat")?"flat":"incline";
+  el("m-incline").setAttribute("aria-pressed",params.mode==="incline"?"true":"false");
+  el("m-flat").setAttribute("aria-pressed",params.mode==="flat"?"true":"false");
+  el("in-angle").disabled=(params.mode==="flat");
+  reset();
+}
+function setParams(patch){
+  Object.keys(patch).forEach(function(k){params[k]=patch[k];});
+  if(patch.mode)setMode(params.mode);
+  syncInputs();draw();updateReadouts();
+}
+
+/* ---- drawing ---- */
+function ctxOf(id){var c=el(id);if(!c||!c.getContext)return null;try{return c.getContext("2d");}catch(e){return null;}}
+function arrow(ctx,x,y,dx,dy,color,label){
+  var len=Math.hypot(dx,dy);if(len<4)return;
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.stroke();
+  var a=Math.atan2(dy,dx);
+  ctx.beginPath();ctx.moveTo(x+dx,y+dy);
+  ctx.lineTo(x+dx-11*Math.cos(a-0.42),y+dy-11*Math.sin(a-0.42));
+  ctx.lineTo(x+dx-11*Math.cos(a+0.42),y+dy-11*Math.sin(a+0.42));
+  ctx.closePath();ctx.fill();
+  if(label){ctx.font="bold 14px sans-serif";ctx.fillText(label,x+dx+6,y+dy-4);}
+}
+function draw(){
+  var c=el("view"),ctx=ctxOf("view");if(!ctx)return;
+  var w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+  var th=thetaRad();
+  /* slope surface: line through origin point, down-slope direction vector */
+  var ox=w*0.46,oy=h*0.62,pxPerM=95;
+  var dx=Math.cos(th),dy=Math.sin(th);      /* down-slope (screen y down) */
+  var nx=Math.sin(th),ny=-Math.cos(th);     /* outward normal */
+  function P(s,off){return [ox+(s*dx+off*nx)*pxPerM,oy+(s*dy+off*ny)*pxPerM];}
+  /* ground hatch / slope body */
+  var a=P(S_MIN-0.6,0),b=P(S_MAX+0.6,0);
+  ctx.strokeStyle="#8a9a7b";ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  ctx.lineWidth=1.5;ctx.strokeStyle="#54634a";
+  for(var s=S_MIN-0.6;s<S_MAX+0.6;s+=0.35){
+    var p1=P(s,0),p2=P(s-0.18,-0.22);
+    ctx.beginPath();ctx.moveTo(p1[0],p1[1]);ctx.lineTo(p2[0],p2[1]);ctx.stroke();
+  }
+  /* angle arc + label */
+  if(params.mode==="incline"&&params.angleDeg>0){
+    ctx.strokeStyle="#a9c29a";ctx.lineWidth=1.5;ctx.setLineDash([4,4]);
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],a[1]);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#d3e4c8";ctx.font="15px sans-serif";
+    ctx.fillText("θ = "+params.angleDeg.toFixed(1)+"°",a[0]+16,a[1]-10);
+  }
+  /* block */
+  var bw=0.85,bh=0.6;
+  var corners=[P(state.s-bw/2,0),P(state.s+bw/2,0),P(state.s+bw/2,bh),P(state.s-bw/2,bh)];
+  ctx.fillStyle=state.stuck?"#b45309":"#d97706";
+  ctx.strokeStyle="#fde68a";ctx.lineWidth=2;
+  ctx.beginPath();corners.forEach(function(p,i){if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});
+  ctx.closePath();ctx.fill();ctx.stroke();
+  var ctr=P(state.s,bh/2);
+  ctx.fillStyle="#fff7ed";ctx.font="bold 15px sans-serif";ctx.textAlign="center";
+  ctx.fillText(params.m.toFixed(1)+" kg",ctr[0],ctr[1]+5);ctx.textAlign="left";
+  /* force arrows from block centre; scale: 1 N -> px, capped */
+  var f=forces();
+  var scale=110/Math.max(f.mg,Math.abs(params.force),1);
+  function vec(along,normalOff){ /* along: down-slope +, normalOff: outward + */
+    return [(along*dx+normalOff*nx)*scale,(along*dy+normalOff*ny)*scale];}
+  var v;
+  v=vec(0,-f.mg*Math.cos(th)+0); /* weight vertical: decompose below instead */
+  /* weight: straight down in screen coords */
+  arrow(ctx,ctr[0],ctr[1],0,f.mg*scale,"#f87171","mg");
+  if(el("in-components").checked&&params.mode==="incline"){
+    v=vec(f.gravParallel,0);
+    arrow(ctx,ctr[0],ctr[1],v[0],v[1],"#fb923c","mg sinθ");
+    v=vec(0,-f.gravPerp);
+    arrow(ctx,ctr[0],ctr[1],v[0],v[1],"#fb923c","mg cosθ");
+  }
+  v=vec(0,f.normal);
+  arrow(ctx,ctr[0],ctr[1],v[0],v[1],"#38bdf8","N");
+  v=vec(f.friction,0);
+  arrow(ctx,ctr[0],ctr[1],v[0],v[1],"#4ade80","f");
+  if(params.force!==0){
+    v=vec(-params.force,0); /* force positive up-slope = negative down-slope */
+    arrow(ctx,ctr[0],ctr[1],v[0],v[1],"#e879f9","F");
+  }
+  /* velocity arrow */
+  if(Math.abs(state.v)>0.05){
+    v=vec(state.v*14,0);
+    arrow(ctx,ctr[0],ctr[1]-34,v[0],v[1],"#facc15","v");
+  }
+  ctx.fillStyle="#d3e4c8";ctx.font="14px sans-serif";
+  ctx.fillText(params.mode==="flat"?"平面推動：F 超過 μs·mg 才推得動":
+    "臨界角 arctan(μs) = "+criticalAngleDeg().toFixed(1)+"°（θ 超過它且無外加力時會滑下）",14,24);
+  drawMotionChart();drawFrictionChart();
+}
+function drawMotionChart(){
+  var c=el("chart-motion"),ctx=ctxOf("chart-motion");if(!ctx||history.length<2)return;
+  var w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle="#3a5230";ctx.beginPath();
+  ctx.moveTo(34,8);ctx.lineTo(34,h-22);ctx.lineTo(w-8,h-22);ctx.stroke();
+  var t1=history[history.length-1].t,t0=Math.max(0,t1-15);
+  var yMax=0.5;
+  history.forEach(function(p){if(p.t>=t0)yMax=Math.max(yMax,Math.abs(p.v),Math.abs(p.s));});
+  var yMid=(h-14)/2;
+  ctx.strokeStyle="#3a5230";ctx.beginPath();ctx.moveTo(34,yMid);ctx.lineTo(w-8,yMid);ctx.stroke();
+  [["v","#facc15"],["s","#38bdf8"]].forEach(function(sr){
+    ctx.strokeStyle=sr[1];ctx.lineWidth=2;ctx.beginPath();var started=false;
+    history.forEach(function(p){if(p.t<t0)return;
+      var x=34+(w-42)*(p.t-t0)/Math.max(0.001,(t1-t0));
+      var y=yMid-(h/2-24)*clamp(p[sr[0]]/yMax,-1,1);
+      if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);});
+    ctx.stroke();});
+  ctx.font="12px sans-serif";
+  ctx.fillStyle="#facc15";ctx.fillText("v (m/s)",38,18);
+  ctx.fillStyle="#38bdf8";ctx.fillText("s (m)",92,18);
+  ctx.fillStyle="#a9c29a";ctx.fillText("±"+yMax.toFixed(1)+"，t →",w-110,h-6);
+}
+function drawFrictionChart(){
+  var c=el("chart-friction"),ctx=ctxOf("chart-friction");if(!ctx)return;
+  var w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+  var f=forces();
+  var fRange=Math.max(60,1.6*(f.fMax+Math.abs(f.drive-params.force)));
+  var cx=34+(w-42)/2,cy=(h-14)/2;
+  ctx.strokeStyle="#3a5230";ctx.beginPath();
+  ctx.moveTo(34,cy);ctx.lineTo(w-8,cy);ctx.moveTo(cx,8);ctx.lineTo(cx,h-22);ctx.stroke();
+  function X(F){return cx+(w/2-26)*clamp(F/fRange,-1,1);}
+  function Y(fr){return cy-(h/2-26)*clamp(fr/fRange,-1,1);}
+  ctx.strokeStyle="#4ade80";ctx.lineWidth=2;ctx.beginPath();
+  for(var i=0;i<=120;i++){
+    var F=-fRange+2*fRange*i/120;
+    var x=X(F),y=Y(frictionVsApplied(F));
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  ctx.fillStyle="#ef4444";ctx.beginPath();
+  ctx.arc(X(params.force),Y(f.friction),5,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle="#a9c29a";ctx.font="12px sans-serif";
+  ctx.fillText("f (N) ↑",cx+6,18);
+  ctx.fillText("F (N) →（±"+fRange.toFixed(0)+"）",w-130,cy-6);
+  ctx.fillText("平台 = ±μkN = ±"+(params.muk*f.normal).toFixed(1)+" N",38,18);
+}
+
+/* ---- UI ---- */
+function fmt(x,d){return (x==null||!isFinite(x))?"–":x.toFixed(d);}
+function stateText(){
+  var f=forces();
+  if(state.atEnd&&state.v===0)return "抵達斜面端點";
+  if(f.stuck)return "靜止（靜摩擦平衡）";
+  return state.v>0?"向下滑動":(state.v<0?"向上滑動":"即將滑動");
+}
+function updateReadouts(){
+  var f=forces();
+  el("st-state").textContent=stateText();
+  el("st-normal").textContent=fmt(f.normal,1);
+  el("st-drive").textContent=fmt(f.drive,1);
+  el("st-friction").textContent=fmt(f.friction,1);
+  el("st-fmax").textContent=fmt(f.fMax,1);
+  el("st-accel").textContent=fmt(f.accel,2);
+  el("st-vel").textContent=fmt(state.v,2);
+  el("st-pos").textContent=fmt(state.s,2);
+  el("st-crit").textContent=fmt(criticalAngleDeg(),1);
+  el("st-time").textContent=fmt(state.t,1);
+  el("v-angle").textContent=(params.mode==="flat"?0:params.angleDeg).toFixed(1)+"°";
+  el("v-mass").textContent=params.m.toFixed(1)+" kg";
+  el("v-mus").textContent=params.mus.toFixed(2);
+  el("v-muk").textContent=params.muk.toFixed(2);
+  el("v-force").textContent=params.force.toFixed(0)+" N";
+  var warn=params.muk>params.mus?"（注意：μk > μs，不符合多數真實表面）":"";
+  el("surface-note").textContent=(SURFACES[params.surface]?
+    SURFACES[params.surface].name+"：μs="+params.mus.toFixed(2)+"，μk="+params.muk.toFixed(2):"自訂")+warn;
+  el("status").textContent=f.stuck?
+    "靜摩擦 f = "+fmt(Math.abs(f.friction),1)+" N 恰好平衡驅動力（上限 μsN = "+fmt(f.fMax,1)+" N），物塊不動。":
+    "驅動力超過最大靜摩擦（或物塊已在滑動）：動摩擦 "+fmt(Math.abs(f.friction),1)+" N，a = "+fmt(f.accel,2)+" m/s²。";
+}
+function syncInputs(){
+  el("in-angle").value=params.angleDeg;el("in-mass").value=params.m;
+  el("in-mus").value=params.mus;el("in-muk").value=params.muk;
+  el("in-force").value=params.force;el("in-surface").value=params.surface;
+}
+function syncPauseBtn(){
+  el("btn-pause").setAttribute("aria-pressed",state.running?"false":"true");
+  el("btn-pause").textContent=state.running?"⏸ 暫停":"▶ 繼續";
+}
+el("in-angle").addEventListener("input",function(e){params.angleDeg=parseFloat(e.target.value);draw();updateReadouts();});
+el("in-mass").addEventListener("input",function(e){params.m=parseFloat(e.target.value);draw();updateReadouts();});
+el("in-mus").addEventListener("input",function(e){params.mus=parseFloat(e.target.value);params.surface="custom";el("in-surface").value="custom";draw();updateReadouts();});
+el("in-muk").addEventListener("input",function(e){params.muk=parseFloat(e.target.value);params.surface="custom";el("in-surface").value="custom";draw();updateReadouts();});
+el("in-force").addEventListener("input",function(e){params.force=parseFloat(e.target.value);draw();updateReadouts();});
+el("in-surface").addEventListener("change",function(e){setSurface(e.target.value);});
+el("in-components").addEventListener("change",draw);
+el("btn-force-zero").addEventListener("click",function(){params.force=0;syncInputs();draw();updateReadouts();});
+el("btn-reset").addEventListener("click",function(){ramping=false;reset();});
+el("btn-pause").addEventListener("click",function(){state.running=!state.running;syncPauseBtn();});
+el("m-incline").addEventListener("click",function(){setMode("incline");});
+el("m-flat").addEventListener("click",function(){setMode("flat");});
+el("btn-slip").addEventListener("click",function(){
+  var r=measureMuFromSlipAngle();
+  if(!r){el("slip-out").textContent="μs 太大，斜面抬到 90° 前不會滑動，無法用此法測量。";return;}
+  el("slip-out").textContent="滑動角真值 "+r.trueAngle.toFixed(2)+"°，量角器讀數 "+
+    r.measuredAngle.toFixed(2)+"°（σ="+r.sigma+"°）→ μs 估計 = tan(讀數) = "+
+    r.muEst.toFixed(3)+"（真值 "+r.muTrue.toFixed(2)+"）。多測幾次取平均可降低誤差。";
+});
+el("btn-ramp").addEventListener("click",function(){
+  setMode("incline");params.force=0;params.angleDeg=0;syncInputs();reset();
+  ramping=true;state.running=true;syncPauseBtn();
+  el("slip-out").textContent="緩慢抬高斜面中…注意物塊開始滑動的角度（預測臨界角 "+criticalAngleDeg().toFixed(1)+"°）。";
+});
+var speed=1;
+el("in-speed").addEventListener("change",function(e){speed=parseFloat(e.target.value)||1;});
+var lastTs=null;
+function frame(ts){
+  if(lastTs!=null&&state.running){
+    var dt=Math.min(0.05,(ts-lastTs)/1000)*speed;
+    if(ramping){
+      params.angleDeg=Math.min(60,params.angleDeg+dt*3); /* 3°/s */
+      el("in-angle").value=params.angleDeg;
+      if(!forces().stuck||params.angleDeg>=60){
+        ramping=false;
+        el("slip-out").textContent="物塊在 θ ≈ "+params.angleDeg.toFixed(1)+
+          "° 開始滑動 → μs ≈ tan(θ) = "+Math.tan(params.angleDeg*DEG).toFixed(3)+
+          "（設定 μs = "+params.mus.toFixed(2)+"）。";
+      }
+    }
+    if(dt>0)step(dt);
+  }
+  lastTs=ts;draw();updateReadouts();
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+}
+reset();syncInputs();updateReadouts();
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(frame);
+
+window.__app={
+  params:params,state:state,history:history,SURFACES:SURFACES,
+  S_MIN:S_MIN,S_MAX:S_MAX,PROTRACTOR_SIGMA:PROTRACTOR_SIGMA,
+  forces:forces,step:step,reset:reset,thetaRad:thetaRad,
+  criticalAngleDeg:criticalAngleDeg,slideAccel:slideAccel,
+  frictionVsApplied:frictionVsApplied,findSlipAngle:findSlipAngle,
+  measureMuFromSlipAngle:measureMuFromSlipAngle,
+  setSurface:setSurface,setMode:setMode,setParams:setParams,setSeed:setSeed
+};
+})();
+</script>
+</body>
+</html>
